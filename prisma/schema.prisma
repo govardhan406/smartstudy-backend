@@ -1,0 +1,174 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite" // Can be switched to "postgresql" for production
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                 String           @id @default(uuid())
+  email              String           @unique
+  passwordHash       String
+  role               String           @default("STUDENT") // "STUDENT" | "ADMIN"
+  isVerified         Boolean          @default(false)
+  verificationToken  String?
+  resetToken         String?
+  resetTokenExpires  DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  profile            StudentProfile?
+  notifications      Notification[]
+  reports            Report[]
+}
+
+model StudentProfile {
+  id              String           @id @default(uuid())
+  userId          String           @unique
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  age             Int
+  gender          String           // "MALE" | "FEMALE" | "OTHER"
+  academicLevel   String           // "UNDERGRADUATE" | "POSTGRADUATE" | "HIGH_SCHOOL"
+  institution     String
+  department      String
+  semester        String
+  contactInfo     String
+  
+  // Research Group assignment
+  researchGroupId String?          // "GROUP_A" (Digital Planner) | "GROUP_B" (Manual Planning)
+  researchGroup   ResearchGroup?   @relation(fields: [researchGroupId], references: [id])
+  
+  // Relations to logs
+  studyTasks      StudyTask[]
+  manualPlans     ManualPlan[]
+  studySessions   StudySession[]
+  academicRecords AcademicRecord[]
+  surveyResponses SurveyResponse[]
+
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+}
+
+model ResearchGroup {
+  id          String           @id // "GROUP_A" | "GROUP_B"
+  name        String           // "Digital Study Planner Users" | "Manual Planning Users"
+  description String
+  profiles    StudentProfile[]
+}
+
+model StudyTask {
+  id             String         @id @default(uuid())
+  studentId      String
+  student        StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  title          String
+  subject        String
+  priority       String         @default("MEDIUM") // "LOW" | "MEDIUM" | "HIGH"
+  estimatedHours Float
+  deadline       DateTime
+  status         String         @default("TODO") // "TODO" | "IN_PROGRESS" | "COMPLETED"
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+model ManualPlan {
+  id             String         @id @default(uuid())
+  studentId      String
+  student        StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  date           DateTime
+  plannedHours   Float
+  completedHours Float
+  tasksPlanned   Int
+  tasksCompleted Int
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+model StudySession {
+  id                 String         @id @default(uuid())
+  studentId          String
+  student            StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject            String
+  date               DateTime
+  startTime          String         // "HH:MM"
+  endTime            String         // "HH:MM"
+  duration           Float          // In hours
+  productivityRating Int            // 1 to 10
+  notes              String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+}
+
+model AcademicRecord {
+  id                 String         @id @default(uuid())
+  studentId          String
+  student            StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  type               String         // "QUIZ" | "ASSIGNMENT" | "MIDTERM" | "FINAL" | "GPA"
+  subject            String         // e.g. "Mathematics" or "N/A" for GPA
+  name               String         // e.g. "Midterm 1" or "Semester 1 GPA"
+  score              Float          // Score achieved (e.g. 85.5)
+  maxScore           Float          // Maximum possible score (e.g. 100) or GPA scale (e.g. 4.0)
+  gpaValue           Float?         // If type is GPA, store calculated value (e.g. 3.5)
+  date               DateTime
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+}
+
+model Survey {
+  id          String           @id @default(uuid())
+  title       String
+  description String
+  isActive    Boolean          @default(true)
+  questions   SurveyQuestion[]
+  responses   SurveyResponse[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model SurveyQuestion {
+  id        String   @id @default(uuid())
+  surveyId  String
+  survey    Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  text      String
+  type      String   // "SCALE" (1-5) | "MULTIPLE_CHOICE" | "TEXT"
+  options   String?  // JSON stringified array of options for MULTIPLE_CHOICE
+  category  String   // "STUDY_HABITS" | "MOTIVATION" | "STRESS" | "PRODUCTIVITY" | "PLANNER_SATISFACTION"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SurveyResponse {
+  id                   String         @id @default(uuid())
+  surveyId             String
+  survey               Survey         @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  studentId            String
+  student              StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answers              String         // JSON stringified object: { questionId: answerValue }
+  timeManagementScore  Float          // Calculated score between 0 and 100
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Report {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String   // "STUDENT" | "GROUP_COMPARISON" | "RESEARCH_FINDINGS"
+  data        String   // JSON stringified data
+  format      String   // "PDF" | "CSV" | "EXCEL"
+  createdAt   DateTime @default(now())
+}
